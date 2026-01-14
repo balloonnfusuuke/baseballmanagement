@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ブルペン指示システム</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    @keyframes bounce { 0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); } 50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); } }
+    .animate-bounce { animation: bounce 1s infinite; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const Volume2 = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+    );
+
+    const Wifi = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+        <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    );
+
+    const WifiOff = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+        <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    );
+
+    const AlertTriangle = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+    );
+
+    const CommandButton = ({ color, hoverColor, text, subtext, onClick }) => {
+      const [pressing, setPressing] = useState(false);
+      const [progress, setProgress] = useState(0);
+
+      useEffect(() => {
+        let interval;
+        if (pressing) {
+          interval = setInterval(() => {
+            setProgress(prev => {
+              if (prev >= 100) {
+                onClick();
+                setPressing(false);
+                return 0;
+              }
+              return prev + 10;
+            });
+          }, 100);
+        } else {
+          setProgress(0);
+        }
+        return () => clearInterval(interval);
+      }, [pressing, onClick]);
+
+      return (
+        <button
+          onMouseDown={() => setPressing(true)}
+          onMouseUp={() => setPressing(false)}
+          onMouseLeave={() => setPressing(false)}
+          onTouchStart={() => setPressing(true)}
+          onTouchEnd={() => setPressing(false)}
+          className={`w-full h-40 ${color} ${hoverColor} text-white rounded-2xl shadow-2xl font-bold relative overflow-hidden transition-all transform active:scale-95`}
+        >
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="text-5xl mb-2">{text}</div>
+            <div className="text-2xl opacity-80">{subtext}</div>
+            {pressing && (
+              <div className="text-sm mt-2">長押し中... {Math.floor(progress / 10)}/10</div>
+            )}
+          </div>
+          {pressing && (
+            <div
+              className="absolute bottom-0 left-0 h-2 bg-white opacity-50 transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          )}
+        </button>
+      );
+    };
+
+    const EmergencyButton = ({ onClick }) => {
+      const [pressing, setPressing] = useState(false);
+      const [progress, setProgress] = useState(0);
+
+      useEffect(() => {
+        let interval;
+        if (pressing) {
+          interval = setInterval(() => {
+            setProgress(prev => {
+              if (prev >= 100) {
+                onClick();
+                setPressing(false);
+                return 0;
+              }
+              return prev + 5;
+            });
+          }, 100);
+        } else {
+          setProgress(0);
+        }
+        return () => clearInterval(interval);
+      }, [pressing, onClick]);
+
+      return (
+        <button
+          onMouseDown={() => setPressing(true)}
+          onMouseUp={() => setPressing(false)}
+          onMouseLeave={() => setPressing(false)}
+          onTouchStart={() => setPressing(true)}
+          onTouchEnd={() => setPressing(false)}
+          className={`w-full h-48 bg-gradient-to-r from-purple-700 to-pink-600 hover:from-purple-800 hover:to-pink-700 text-white rounded-2xl shadow-2xl font-bold relative overflow-hidden transition-all transform active:scale-95 ${pressing ? 'animate-pulse' : ''}`}
+        >
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="text-6xl mb-4">⚠️</div>
+            <div className="text-5xl mb-2">緊急</div>
+            <div className="text-2xl opacity-80">EMERGENCY</div>
+            {pressing && (
+              <div className="text-lg mt-4">長押し中... {Math.floor(progress / 5)}/20</div>
+            )}
+          </div>
+          {pressing && (
+            <div
+              className="absolute bottom-0 left-0 h-3 bg-white opacity-70 transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          )}
+        </button>
+      );
+    };
+
+    const BullpenSystem = () => {
+      const [mode, setMode] = useState('select');
+      const [teamId] = useState('team_alpha');
+      const [pitchers] = useState([
+        { id: 'p1', name: '山田 太郎', number: '11' },
+        { id: 'p2', name: '佐藤 次郎', number: '18' },
+        { id: 'p3', name: '鈴木 三郎', number: '22' },
+        { id: 'p4', name: '田中 四郎', number: '30' }
+      ]);
+      
+      const [pitcherStates, setPitcherStates] = useState({});
+      const [selectedPitcher, setSelectedPitcher] = useState(null);
+      const [isOnline, setIsOnline] = useState(true);
+      const [lastUpdate, setLastUpdate] = useState(Date.now());
+      const [showFlash, setShowFlash] = useState(false);
+      const [playSound, setPlaySound] = useState(false);
+      const [storageError, setStorageError] = useState(null);
+
+      const loadPitcherData = async (pitcherId) => {
+        try {
+          const result = await window.storage.get(`${teamId}:pitcher:${pitcherId}`, true);
+          if (result && result.value) {
+            return JSON.parse(result.value);
+          }
+          return null;
+        } catch (error) {
+          console.error('データ読み込みエラー:', error);
+          return null;
+        }
+      };
+
+      const savePitcherData = async (pitcherId, data) => {
+        try {
+          await window.storage.set(
+            `${teamId}:pitcher:${pitcherId}`,
+            JSON.stringify(data),
+            true
+          );
+          setStorageError(null);
+          return true;
+        } catch (error) {
+          console.error('データ保存エラー:', error);
+          setStorageError('通信エラー: データを送信できませんでした');
+          return false;
+        }
+      };
+
+      const loadAllPitchers = async () => {
+        try {
+          const states = {};
+          for (const pitcher of pitchers) {
+            const data = await loadPitcherData(pitcher.id);
+            if (data) {
+              states[pitcher.id] = data;
+            }
+          }
+          setPitcherStates(states);
+          setLastUpdate(Date.now());
+          setIsOnline(true);
+        } catch (error) {
+          console.error('全データ読み込みエラー:', error);
+          setIsOnline(false);
+        }
+      };
+
+      useEffect(() => {
+        if (mode !== 'select') {
+          loadAllPitchers();
+          const interval = setInterval(() => {
+            loadAllPitchers();
+          }, 2000);
+          return () => clearInterval(interval);
+        }
+      }, [mode, teamId]);
+
+      useEffect(() => {
+        const interval = setInterval(() => {
+          const timeSinceUpdate = Date.now() - lastUpdate;
+          if (timeSinceUpdate > 300000) {
+            setIsOnline(false);
+          }
+        }, 10000);
+        return () => clearInterval(interval);
+      }, [lastUpdate]);
+
+      useEffect(() => {
+        if (showFlash) {
+          const timer = setTimeout(() => setShowFlash(false), 3000);
+          return () => clearTimeout(timer);
+        }
+      }, [showFlash]);
+
+      useEffect(() => {
+        if (playSound) {
+          const timer = setTimeout(() => setPlaySound(false), 2000);
+          return () => clearTimeout(timer);
+        }
+      }, [playSound]);
+
+      useEffect(() => {
+        if (mode === 'bullpen') {
+          Object.keys(pitcherStates).forEach(pitcherId => {
+            const state = pitcherStates[pitcherId];
+            if (state && !state.acknowledged && state.timestamp > Date.now() - 5000) {
+              setShowFlash(true);
+              setPlaySound(true);
+            }
+          });
+        }
+      }, [pitcherStates, mode]);
+
+      const sendCommand = async (pitcherId, command, isEmergency = false) => {
+        const newState = {
+          command,
+          timestamp: Date.now(),
+          isEmergency,
+          acknowledged: false
+        };
+        
+        setPitcherStates(prev => ({
+          ...prev,
+          [pitcherId]: newState
+        }));
+        
+        const success = await savePitcherData(pitcherId, newState);
+        if (success) {
+          setLastUpdate(Date.now());
+          setIsOnline(true);
+        }
+      };
+
+      const acknowledgeCommand = async (pitcherId) => {
+        const currentState = pitcherStates[pitcherId];
+        if (!currentState) return;
+
+        const updatedState = {
+          ...currentState,
+          acknowledged: true,
+          acknowledgedAt: Date.now()
+        };
+
+        setPitcherStates(prev => ({
+          ...prev,
+          [pitcherId]: updatedState
+        }));
+
+        await savePitcherData(pitcherId, updatedState);
+      };
+
+      const getCommandColor = (command) => {
+        const colors = {
+          warmup: 'bg-yellow-500',
+          ready: 'bg-red-600',
+          standby: 'bg-blue-500',
+          emergency: 'bg-purple-700'
+        };
+        return colors[command] || 'bg-gray-500';
+      };
+
+      const getCommandText = (command) => {
+        const texts = {
+          warmup: '準備',
+          ready: '全開',
+          standby: '待機',
+          emergency: '緊急'
+        };
+        return texts[command] || '---';
+      };
+
+      if (mode === 'select') {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-green-900 to-green-700 flex items-center justify-center p-4">
+            <div className="w-full max-w-md space-y-6">
+              <div className="text-center mb-12">
+                <h1 className="text-5xl font-bold text-white mb-4">⚾️</h1>
+                <h2 className="text-3xl font-bold text-white mb-2">ブルペン指示システム</h2>
+                <p className="text-green-100">役割を選択してください</p>
+              </div>
+              
+              <button
+                onClick={() => setMode('bench')}
+                className="w-full py-8 bg-white rounded-2xl shadow-2xl hover:shadow-3xl transform hover:scale-105 transition-all"
+              >
+                <div className="text-4xl mb-2">🎯</div>
+                <div className="text-2xl font-bold text-gray-800">ベンチ</div>
+                <div className="text-sm text-gray-600 mt-2">指示を送信する</div>
+              </button>
+              
+              <button
+                onClick={() => setMode('bullpen')}
+                className="w-full py-8 bg-white rounded-2xl shadow-2xl hover:shadow-3xl transform hover:scale-105 transition-all"
+              >
+                <div className="text-4xl mb-2">🏟️</div>
+                <div className="text-2xl font-bold text-gray-800">ブルペン</div>
+                <div className="text-sm text-gray-600 mt-2">指示を受信する</div>
+              </button>
+
+              <div className="bg-white bg-opacity-20 rounded-xl p-4 text-white text-sm">
+                <p className="font-bold mb-2">💡 使い方</p>
+                <ul className="space-y-1 text-xs">
+                  <li>• ベンチとブルペンで別々の端末を使用</li>
+                  <li>• 同じチームID（{teamId}）で自動同期</li>
+                  <li>• インターネット接続が必要です</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (mode === 'bench') {
+        return (
+          <div className="min-h-screen bg-gray-100 pb-20">
+            <div className="bg-green-800 text-white p-4 sticky top-0 z-10 shadow-lg">
+              <div className="flex items-center justify-between max-w-4xl mx-auto">
+                <button
+                  onClick={() => setMode('select')}
+                  className="text-white hover:text-green-200"
+                >
+                  ← 戻る
+                </button>
+                <h1 className="text-2xl font-bold">ベンチ側</h1>
+                <div className="flex items-center gap-2">
+                  {isOnline ? (
+                    <Wifi size={24} className="text-green-300" />
+                  ) : (
+                    <WifiOff size={24} className="text-red-400" />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {!isOnline && (
+              <div className="bg-red-600 text-white p-4 text-center font-bold flex items-center justify-center gap-2">
+                <AlertTriangle size={24} />
+                <span>5分以上更新されていません - 通信を確認してください</span>
+              </div>
+            )}
+
+            {storageError && (
+              <div className="bg-orange-500 text-white p-4 text-center font-bold">
+                {storageError}
+              </div>
+            )}
+
+            {!selectedPitcher ? (
+              <div className="p-4 max-w-4xl mx-auto">
+                <h2 className="text-xl font-bold mb-4 text-gray-800">投手を選択</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {pitchers.map(pitcher => {
+                    const state = pitcherStates[pitcher.id];
+                    return (
+                      <button
+                        key={pitcher.id}
+                        onClick={() => setSelectedPitcher(pitcher)}
+                        className="bg-white p-6 rounded-xl shadow-lg hover:shadow-xl transform hover:scale-105 transition-all"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="text-left">
+                            <div className="text-3xl font-bold text-gray-800">#{pitcher.number}</div>
+                            <div className="text-xl font-semibold text-gray-700 mt-1">{pitcher.name}</div>
+                          </div>
+                          {state && (
+                            <div className={`${getCommandColor(state.command)} text-white px-4 py-2 rounded-lg font-bold`}>
+                              {getCommandText(state.command)}
+                              {state.acknowledged && ' ✓'}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 max-w-4xl mx-auto">
+                <div className="bg-white p-6 rounded-xl shadow-lg mb-6">
+                  <button
+                    onClick={() => setSelectedPitcher(null)}
+                    className="text-blue-600 hover:text-blue-800 mb-4"
+                  >
+                    ← 投手選択に戻る
+                  </button>
+                  <div className="text-center">
+                    <div className="text-5xl font-bold text-gray-800">#{selectedPitcher.number}</div>
+                    <div className="text-3xl font-bold text-gray-700 mt-2">{selectedPitcher.name}</div>
+                    {pitcherStates[selectedPitcher.id] && (
+                      <div className="mt-4">
+                        <div className={`inline-block ${getCommandColor(pitcherStates[selectedPitcher.id].command)} text-white px-6 py-3 rounded-lg text-2xl font-bold`}>
+                          現在: {getCommandText(pitcherStates[selectedPitcher.id].command)}
+                          {pitcherStates[selectedPitcher.id].acknowledged && ' ✓'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-4 mb-6">
+                  <CommandButton
+                    color="bg-yellow-500"
+                    hoverColor="hover:bg-yellow-600"
+                    text="準備"
+                    subtext="Warm-up"
+                    onClick={() => sendCommand(selectedPitcher.id, 'warmup')}
+                  />
+                  <CommandButton
+                    color="bg-red-600"
+                    hoverColor="hover:bg-red-700"
+                    text="全開"
+                    subtext="Ready"
+                    onClick={() => sendCommand(selectedPitcher.id, 'ready')}
+                  />
+                  <CommandButton
+                    color="bg-blue-500"
+                    hoverColor="hover:bg-blue-600"
+                    text="待機"
+                    subtext="Standby"
+                    onClick={() => sendCommand(selectedPitcher.id, 'standby')}
+                  />
+                </div>
+
+                <EmergencyButton
+                  onClick={() => sendCommand(selectedPitcher.id, 'emergency', true)}
+                />
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      if (mode === 'bullpen') {
+        return (
+          <div className="min-h-screen bg-gray-900 relative">
+            {showFlash && (
+              <div className="fixed inset-0 z-50 animate-pulse">
+                <div className="absolute inset-0 bg-white opacity-90"></div>
+                <div className="absolute inset-0 bg-black opacity-90 animation-delay-150"></div>
+              </div>
+            )}
+
+            {playSound && (
+              <div className="fixed top-4 right-4 z-40">
+                <Volume2 size={48} className="text-white animate-bounce" />
+              </div>
+            )}
+
+            <div className="bg-gray-800 p-6 flex items-center justify-between shadow-lg">
+              <button
+                onClick={() => setMode('select')}
+                className="text-white hover:opacity-80 text-2xl font-bold"
+              >
+                ← 戻る
+              </button>
+              <h1 className="text-3xl font-bold text-white">ブルペン</h1>
+              <div className="flex items-center gap-2">
+                {isOnline ? (
+                  <Wifi size={36} className="text-green-400" />
+                ) : (
+                  <div className="flex items-center gap-2 bg-red-600 px-4 py-2 rounded-lg">
+                    <WifiOff size={36} className="text-white" />
+                    <span className="text-white font-bold">オフライン</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {!isOnline && (
+              <div className="bg-red-600 text-white p-6 text-center font-bold text-2xl flex items-center justify-center gap-2">
+                <AlertTriangle size={32} />
+                <span>5分以上更新されていません</span>
+              </div>
+            )}
+
+            <div className="p-6">
+              <div className="max-w-6xl mx-auto space-y-4">
+                {pitchers.map(pitcher => {
+                  const state = pitcherStates[pitcher.id];
+                  const bgColor = state ? getCommandColor(state.command) : 'bg-gray-700';
+                  const commandText = state ? getCommandText(state.command) : '待機中';
+                  
+                  return (
+                    <div
+                      key={pitcher.id}
+                      className={`${bgColor} rounded-3xl p-8 transition-all duration-300 shadow-2xl`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-6 flex-1">
+                          <div className="text-6xl font-bold text-white">
+                            #{pitcher.number}
+                          </div>
+                          <div className="text-4xl font-bold text-white">
+                            {pitcher.name}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-8 flex-1 justify-center">
+                          {state?.acknowledged ? (
+                            <div className="text-5xl text-white">✓</div>
+                          ) : state ? (
+                            <button
+                              onClick={() => acknowledgeCommand(pitcher.id)}
+                              className="bg-white text-gray-800 px-12 py-6 rounded-2xl text-3xl font-bold shadow-xl hover:scale-105 active:scale-95 transition-transform"
+                            >
+                              了解
+                            </button>
+                          ) : (
+                            <div className="text-4xl text-white opacity-50">---</div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 text-right">
+                          <div className="text-7xl font-bold text-white">
+                            {commandText}
+                          </div>
+                          {state?.isEmergency && (
+                            <div className="text-4xl text-white mt-2 animate-bounce">
+                              ⚠️ 緊急
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return null;
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<BullpenSystem />);
+  </script>
+</body>
+</html>
