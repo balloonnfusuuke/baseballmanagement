@@ -4,10 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ブルペン指示システム</title>
+  <!-- Tailwind CSS (本番用プリコンパイル版) -->
+  <link href="https://unpkg.com/tailwindcss@3.4.1/dist/tailwind.min.css" rel="stylesheet">
+  
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  
+  <!-- React -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://cdn.tailwindcss.com"></script>
+  
   <style>
     body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
@@ -175,64 +183,69 @@
       const [showFlash, setShowFlash] = useState(false);
       const [playSound, setPlaySound] = useState(false);
       const [storageError, setStorageError] = useState(null);
+      const [firebaseReady, setFirebaseReady] = useState(false);
 
-      const loadPitcherData = async (pitcherId) => {
-        try {
-          const result = await window.storage.get(`${teamId}:pitcher:${pitcherId}`, true);
-          if (result && result.value) {
-            return JSON.parse(result.value);
-          }
-          return null;
-        } catch (error) {
-          console.error('データ読み込みエラー:', error);
-          return null;
-        }
-      };
-
-      const savePitcherData = async (pitcherId, data) => {
-        try {
-          await window.storage.set(
-            `${teamId}:pitcher:${pitcherId}`,
-            JSON.stringify(data),
-            true
-          );
-          setStorageError(null);
-          return true;
-        } catch (error) {
-          console.error('データ保存エラー:', error);
-          setStorageError('通信エラー: データを送信できませんでした');
-          return false;
-        }
-      };
-
-      const loadAllPitchers = async () => {
-        try {
-          const states = {};
-          for (const pitcher of pitchers) {
-            const data = await loadPitcherData(pitcher.id);
-            if (data) {
-              states[pitcher.id] = data;
-            }
-          }
-          setPitcherStates(states);
-          setLastUpdate(Date.now());
-          setIsOnline(true);
-        } catch (error) {
-          console.error('全データ読み込みエラー:', error);
-          setIsOnline(false);
-        }
-      };
-
+      // Firebase初期化
       useEffect(() => {
-        if (mode !== 'select') {
-          loadAllPitchers();
-          const interval = setInterval(() => {
-            loadAllPitchers();
-          }, 2000);
-          return () => clearInterval(interval);
+        if (typeof firebase === 'undefined') {
+          setStorageError('Firebaseの読み込みに失敗しました');
+          return;
         }
-      }, [mode, teamId]);
 
+        try {
+          // 既に初期化されていないか確認
+          if (!firebase.apps.length) {
+            const firebaseConfig = {
+              apiKey: "AIzaSyDXDwUxkz9yOMGMOEKCJv0b5k2NSrma234",
+              authDomain: "baseballmanagement-31342.firebaseapp.com",
+              databaseURL: "https://baseballmanagement-31342-default-rtdb.asia-southeast1.firebasedatabase.app",
+              projectId: "baseballmanagement-31342",
+              storageBucket: "baseballmanagement-31342.firebasestorage.app",
+              messagingSenderId: "675335363498",
+              appId: "1:675335363498:web:4efce91b78126e226369d3",
+              measurementId: "G-1SQCFZZG0Y"
+            };
+            firebase.initializeApp(firebaseConfig);
+          }
+          setFirebaseReady(true);
+        } catch (error) {
+          console.error('Firebase初期化エラー:', error);
+          setStorageError('Firebaseの初期化に失敗しました');
+        }
+      }, []);
+
+      // Firebaseからリアルタイムでデータを取得
+      useEffect(() => {
+        if (mode === 'select' || !firebaseReady) return;
+
+        const pitchersRef = firebase.database().ref(`${teamId}/pitchers`);
+        
+        const handleDataChange = (snapshot) => {
+          const data = snapshot.val();
+          if (data) {
+            setPitcherStates(data);
+            setLastUpdate(Date.now());
+            setIsOnline(true);
+            setStorageError(null);
+          }
+        };
+
+        const handleError = (error) => {
+          console.error('Firebase接続エラー:', error);
+          setStorageError('通信エラー: Firebaseに接続できません');
+          setIsOnline(false);
+        };
+
+        // リアルタイムリスナーを設定
+        pitchersRef.on('value', handleDataChange, handleError);
+
+        // クリーンアップ
+        return () => {
+          pitchersRef.off('value', handleDataChange);
+        };
+      }, [mode, teamId, firebaseReady]);
+
+      // 通信状態の監視
       useEffect(() => {
         const interval = setInterval(() => {
           const timeSinceUpdate = Date.now() - lastUpdate;
@@ -243,6 +256,7 @@
         return () => clearInterval(interval);
       }, [lastUpdate]);
 
+      // フラッシュエフェクト
       useEffect(() => {
         if (showFlash) {
           const timer = setTimeout(() => setShowFlash(false), 3000);
@@ -250,6 +264,7 @@
         }
       }, [showFlash]);
 
+      // 音声アラート
       useEffect(() => {
         if (playSound) {
           const timer = setTimeout(() => setPlaySound(false), 2000);
@@ -257,6 +272,7 @@
         }
       }, [playSound]);
 
+      // 新しい指示を検知してアラート
       useEffect(() => {
         if (mode === 'bullpen') {
           Object.keys(pitcherStates).forEach(pitcherId => {
@@ -277,15 +293,17 @@
           acknowledged: false
         };
         
-        setPitcherStates(prev => ({
-          ...prev,
-          [pitcherId]: newState
-        }));
-        
-        const success = await savePitcherData(pitcherId, newState);
-        if (success) {
+        try {
+          await firebase.database()
+            .ref(`${teamId}/pitchers/${pitcherId}`)
+            .set(newState);
+          
+          setStorageError(null);
           setLastUpdate(Date.now());
           setIsOnline(true);
+        } catch (error) {
+          console.error('送信エラー:', error);
+          setStorageError('通信エラー: データを送信できませんでした');
         }
       };
 
@@ -299,12 +317,13 @@
           acknowledgedAt: Date.now()
         };
 
-        setPitcherStates(prev => ({
-          ...prev,
-          [pitcherId]: updatedState
-        }));
-
-        await savePitcherData(pitcherId, updatedState);
+        try {
+          await firebase.database()
+            .ref(`${teamId}/pitchers/${pitcherId}`)
+            .set(updatedState);
+        } catch (error) {
+          console.error('確認エラー:', error);
+        }
       };
 
       const getCommandColor = (command) => {
@@ -359,7 +378,7 @@
                 <p className="font-bold mb-2">💡 使い方</p>
                 <ul className="space-y-1 text-xs">
                   <li>• ベンチとブルペンで別々の端末を使用</li>
-                  <li>• 同じチームID（{teamId}）で自動同期</li>
+                  <li>• リアルタイムで自動同期（遅延1秒以内）</li>
                   <li>• インターネット接続が必要です</li>
                 </ul>
               </div>
@@ -393,7 +412,7 @@
             {!isOnline && (
               <div className="bg-red-600 text-white p-4 text-center font-bold flex items-center justify-center gap-2">
                 <AlertTriangle size={24} />
-                <span>5分以上更新されていません - 通信を確認してください</span>
+                <span>通信が切断されています</span>
               </div>
             )}
 
@@ -527,7 +546,7 @@
             {!isOnline && (
               <div className="bg-red-600 text-white p-6 text-center font-bold text-2xl flex items-center justify-center gap-2">
                 <AlertTriangle size={32} />
-                <span>5分以上更新されていません</span>
+                <span>通信が切断されています</span>
               </div>
             )}
 
